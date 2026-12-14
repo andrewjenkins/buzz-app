@@ -3769,6 +3769,7 @@ function ChannelWorkspace({
                   current.joinRole === "guest"))
             }
             onJoin={() => setJoiningChannel(current.id)}
+            onRequested={() => setJoiningChannel(undefined)}
             onHeightChange={setJoinNoticeHeight}
           >
             {current.archived && !solo && handoff && (
