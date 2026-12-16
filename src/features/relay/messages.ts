@@ -102,6 +102,9 @@ export function createMessages(
   ) => Promise<
     { row: ChannelMessage; events: readonly EventData[] } | undefined
   >,
+  /** Copies of `reply` the relay holds in its channel, which the loaded
+   * events may not include. */
+  relayCopiesOf?: (reply: EventData) => Promise<readonly EventData[]>,
 ) {
   const writer = (
     kind: number,
@@ -755,7 +758,7 @@ export function createMessages(
       return !!reply && inChannel(reply);
     },
     /** Copy an authored reply as a fresh top-level event, preserving its displayed semantics. */
-    sendToChannel(row: ChannelMessage, root?: ChannelMessage) {
+    async sendToChannel(row: ChannelMessage, root?: ChannelMessage) {
       const original = find(row.id);
       const thread = original && threadReference(original);
       if (original?.kind !== 9 || !thread)
@@ -797,6 +800,8 @@ export function createMessages(
           ? threadExcerpt(root.content)
           : undefined;
       const content = row.sourceContent ?? row.content;
+      if ((await relayCopiesOf?.(original))?.length)
+        throw new Error("This reply is already in the channel");
       return writer(9, channelId).send({
         kind: 9,
         content: text(

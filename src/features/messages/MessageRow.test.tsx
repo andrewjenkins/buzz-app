@@ -4552,15 +4552,15 @@ it.each([
       ],
       status: "ready",
     };
-    const send = vi.fn();
+    let inChannel = scenario === "in-channel";
+    const send = vi.fn(() => {
+      inChannel = true;
+    });
     const getThreadRoot = vi.fn(() => row);
     const session = {
       viewer: row.authorId,
       channels: { list: () => snapshot, subscribeList: () => () => {} },
-      messages: {
-        sendToChannel: send,
-        inChannel: () => scenario === "in-channel",
-      },
+      messages: { sendToChannel: send, inChannel: () => inChannel },
       outbox: { supports: () => true },
       read: async () => [],
       subscribeLive: () => () => {},
@@ -4606,6 +4606,15 @@ it.each([
         fireEvent.click(item);
         expect(getThreadRoot).toHaveBeenCalledOnce();
         expect(send).toHaveBeenCalledWith(reply, row);
+        // The row has not rendered since; its reopened menu still knows.
+        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+        fireEvent.click(
+          screen.getByRole("button", { name: "More message actions" }),
+        );
+        await screen.findByRole("menu");
+        expect(
+          screen.queryByRole("menuitem", { name: "Send to channel" }),
+        ).toBeNull();
       }
     } finally {
       cleanup();

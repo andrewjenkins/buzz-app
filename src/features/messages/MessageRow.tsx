@@ -1462,13 +1462,11 @@ function MessageRowContent({
         !row.agentEnvelope &&
         !row.diff &&
         (!row.delivery || ["accepted", "seen"].includes(row.delivery)) &&
-        session.outbox?.supports(9) &&
-        !session.messages.inChannel(row.id)
-          ? () => {
-              session.messages.sendToChannel(row, getThreadRoot?.());
-            }
+        session.outbox?.supports(9)
+          ? () => session.messages.sendToChannel(row, getThreadRoot?.())
           : undefined
       }
+      inChannel={session ? () => session.messages.inChannel(row.id) : undefined}
       link={messageCopyLink(row, scope)}
       copyText={() =>
         messageCopyText(row, directory.profiles, directory.agents)
