@@ -359,6 +359,20 @@ it("sends once when the same reply is sent twice while the relay is asked", asyn
   ]);
   expect(outbox.snapshot()).toHaveLength(1);
 });
+it("does not send a reply deleted while the relay is asked", async () => {
+  const { outbox, row } = setup();
+  await outbox.ready();
+  let answer: (events: EventData[]) => void = () => {};
+  const asked = new Promise<EventData[]>((resolve) => {
+    answer = resolve;
+  });
+  const cold = coldClient(outbox, () => asked);
+  const send = cold.sendToChannel(row);
+  cold.remove([reply.id]);
+  answer([]);
+  await expect(send).rejects.toThrow(/changed/);
+  expect(outbox.snapshot().map((item) => item.event.kind)).toEqual([5]);
+});
 function linkedSetup() {
   const { messages: base, row, outbox } = setup();
   const copies: EventData[] = [];

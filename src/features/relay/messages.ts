@@ -829,6 +829,15 @@ export function createMessages(
           ? threadExcerpt(root.content)
           : undefined;
       const content = row.sourceContent ?? row.content;
+      // This device's edits and deletions of the reply, queued so far.
+      const changes = () =>
+        (outbox?.snapshot() ?? []).flatMap(({ event }) =>
+          (event.kind === 5 || event.kind === 40003) &&
+          event.tags.some(([name, id]) => name === "e" && id === original.id)
+            ? [event.id]
+            : [],
+        );
+      const before = new Set(changes());
       // Offline, the send queues as it always has. A send of this reply made
       // while the relay answered is a local copy by now.
       if (
@@ -836,6 +845,10 @@ export function createMessages(
         inChannel(original)
       )
         throw new Error("This reply is already in the channel");
+      // A deletion removes only the copies that exist, and an edit reaches
+      // only those, so one made while the relay answered cancels the send.
+      if (changes().some((id) => !before.has(id)))
+        throw new Error("The reply changed. Send it to the channel again.");
       return writer(9, channelId).send({
         kind: 9,
         content: text(
