@@ -413,7 +413,7 @@ it("lets the original agent forward a reply with verified owner-edited media", a
   const send = vi.fn(() => "forwarded");
   let verified = true;
   const messages = createMessages(
-    { supports: () => true, send, snapshot: () => [] } as unknown as Outbox,
+    { supports: () => true, send } as unknown as Outbox,
     author.pubkey,
     (id) => [original, source].find((event) => event.id === id),
     () => [],

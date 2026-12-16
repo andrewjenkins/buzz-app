@@ -25,7 +25,7 @@ function setup(events: EventData[] = [root, reply], allowed = true) {
     sign: vi.fn(async (event) => signed(author, event)),
     publish: vi.fn(async (_event: RelayEvent) => {}),
   };
-  const { outbox } = createOutbox(author.pubkey, writer, {
+  const { outbox, observe } = createOutbox(author.pubkey, writer, {
     load: () => [],
     save: () => {},
   });
@@ -43,7 +43,7 @@ function setup(events: EventData[] = [root, reply], allowed = true) {
     }).find((row) => row.id === reply.id) ??
     foldMessages("channel", other.pubkey, [reply], { includeReplies: true })[0];
   assert.exists(row);
-  return { outbox, messages, row, writer };
+  return { outbox, messages, row, writer, observe };
 }
 it("signs a fresh top-level message and folds its provenance, emoji, attachment and mention display", async () => {
   const { messages, row, outbox, writer } = setup();
@@ -360,7 +360,7 @@ it("sends once when the same reply is sent twice while the relay is asked", asyn
   expect(outbox.snapshot()).toHaveLength(1);
 });
 it("does not send a reply deleted while the relay is asked", async () => {
-  const { outbox, row } = setup();
+  const { outbox, row, writer, observe } = setup();
   await outbox.ready();
   let answer: (events: EventData[]) => void = () => {};
   const asked = new Promise<EventData[]>((resolve) => {
@@ -369,9 +369,15 @@ it("does not send a reply deleted while the relay is asked", async () => {
   const cold = coldClient(outbox, () => asked);
   const send = cold.sendToChannel(row);
   cold.remove([reply.id]);
+  await vi.waitFor(() => expect(writer.publish).toHaveBeenCalledOnce());
+  const deletion = writer.publish.mock.calls[0]?.[0];
+  assert.exists(deletion);
+  observe([deletion]);
+  expect(outbox.snapshot()).toHaveLength(0);
   answer([]);
   await expect(send).rejects.toThrow(/changed/);
-  expect(outbox.snapshot().map((item) => item.event.kind)).toEqual([5]);
+  expect(writer.publish).toHaveBeenCalledOnce();
+  expect(outbox.snapshot()).toHaveLength(0);
 });
 function linkedSetup() {
   const { messages: base, row, outbox } = setup();

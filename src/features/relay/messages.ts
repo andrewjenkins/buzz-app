@@ -284,6 +284,10 @@ export function createMessages(
       until = oldest;
     }
   };
+  /** How many edits and deletions of each message this session has queued,
+   * kept after the relay confirms them. */
+  const changed = new Map<string, number>();
+  const change = (id: string) => changed.set(id, (changed.get(id) ?? 0) + 1);
   const edit = (
     messageId: string,
     content: string,
@@ -323,8 +327,12 @@ export function createMessages(
           !attachmentSource.tags.some(([name]) => name === "imeta")))
     )
       throw new Error("Reload the message before editing its attachments.");
-    const sendEdit = (targetId: string) =>
-      writer(40003, channelId, ownerEdit ? authorization : undefined).send({
+    const sendEdit = (targetId: string) => {
+      const id = writer(
+        40003,
+        channelId,
+        ownerEdit ? authorization : undefined,
+      ).send({
         kind: 40003,
         content: text(content),
         tags: [
@@ -334,6 +342,9 @@ export function createMessages(
           ...emojiTags(content),
         ],
       });
+      change(targetId);
+      return id;
+    };
     const id = sendEdit(messageId);
     // A sent-to-channel copy and its thread reply are one message to the author:
     // mirror the edit onto the counterpart. Best effort; the primary edit stands.
@@ -402,17 +413,17 @@ export function createMessages(
     const failures: unknown[] = [];
     const operations = targets.flatMap((event) => {
       try {
-        return [
-          queue.send({
-            kind: 5,
-            content: "",
-            tags: [
-              ["h", channelId],
-              ["e", event.id],
-              ["k", String(event.kind)],
-            ],
-          }),
-        ];
+        const id = queue.send({
+          kind: 5,
+          content: "",
+          tags: [
+            ["h", channelId],
+            ["e", event.id],
+            ["k", String(event.kind)],
+          ],
+        });
+        change(event.id);
+        return [id];
       } catch (cause) {
         failures.push(cause);
         return [];
@@ -829,15 +840,7 @@ export function createMessages(
           ? threadExcerpt(root.content)
           : undefined;
       const content = row.sourceContent ?? row.content;
-      // This device's edits and deletions of the reply, queued so far.
-      const changes = () =>
-        (outbox?.snapshot() ?? []).flatMap(({ event }) =>
-          (event.kind === 5 || event.kind === 40003) &&
-          event.tags.some(([name, id]) => name === "e" && id === original.id)
-            ? [event.id]
-            : [],
-        );
-      const before = new Set(changes());
+      const before = changed.get(original.id);
       // Offline, the send queues as it always has. A send of this reply made
       // while the relay answered is a local copy by now.
       if (
@@ -847,7 +850,7 @@ export function createMessages(
         throw new Error("This reply is already in the channel");
       // A deletion removes only the copies that exist, and an edit reaches
       // only those, so one made while the relay answered cancels the send.
-      if (changes().some((id) => !before.has(id)))
+      if (changed.get(original.id) !== before)
         throw new Error("The reply changed. Send it to the channel again.");
       return writer(9, channelId).send({
         kind: 9,
