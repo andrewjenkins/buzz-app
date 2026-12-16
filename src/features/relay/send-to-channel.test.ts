@@ -321,10 +321,10 @@ function linkedSetup() {
         event.tags.some(([n, v]) => n === "buzz:copy-of" && v === id),
       ),
   );
-  void base;
+  // `base` never sees the copies, as a client predating the duplicate guard.
   const send = () => {
     const before = outbox.snapshot().length;
-    messages.sendToChannel(row);
+    base.sendToChannel(row);
     const event = outbox.snapshot()[before]?.event;
     assert.exists(event);
     // Distinct ids: nudge created_at so two sends differ.
@@ -342,8 +342,32 @@ function linkedSetup() {
         event.tags.filter(([n]) => n === "e").map(([, id]) => id),
       )
       .sort();
-  return { messages, outbox, send, targets, copies };
+  return { messages, outbox, send, targets, copies, row };
 }
+it("refuses to send a reply that is already in the channel", async () => {
+  const { messages, outbox, send, row } = linkedSetup();
+  await outbox.ready();
+  expect(messages.inChannel(reply.id)).toBe(false);
+  send();
+  expect(messages.inChannel(reply.id)).toBe(true);
+  const before = outbox.snapshot().length;
+  expect(() => messages.sendToChannel(row)).toThrow(/already in the channel/);
+  expect(outbox.snapshot()).toHaveLength(before);
+  const broadcast = message(author, "channel", "Also here", 3, [
+    ["e", root.id, "", "reply"],
+    ["broadcast", "1"],
+  ]);
+  const also = setup([root, broadcast]);
+  const shared = foldMessages("channel", other.pubkey, [broadcast], {
+    includeReplies: true,
+  })[0];
+  assert.exists(shared);
+  expect(also.messages.inChannel(broadcast.id)).toBe(true);
+  expect(() => also.messages.sendToChannel(shared)).toThrow(
+    /already in the channel/,
+  );
+  expect(also.outbox.snapshot()).toHaveLength(0);
+});
 it("editing the reply or one of two copies also updates the others", async () => {
   const { messages, outbox, send, targets, copies } = linkedSetup();
   await outbox.ready();

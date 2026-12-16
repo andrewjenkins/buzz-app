@@ -1462,7 +1462,8 @@ function MessageRowContent({
         !row.agentEnvelope &&
         !row.diff &&
         (!row.delivery || ["accepted", "seen"].includes(row.delivery)) &&
-        session.outbox?.supports(9)
+        session.outbox?.supports(9) &&
+        !session.messages.inChannel(row.id)
           ? () => {
               session.messages.sendToChannel(row, getThreadRoot?.());
             }

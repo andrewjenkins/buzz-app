@@ -247,6 +247,11 @@ export function createMessages(
         other.tags.some(([name, value]) => name === "h" && value === channelId),
     );
   };
+  /** A reply sent with Also send to channel, or with a copy there. */
+  const inChannel = (reply: EventData) =>
+    reply.tags.some(([name, value]) => name === "broadcast" && value === "1") ||
+    linkedCopies(reply, reply.tags.find(([name]) => name === "h")?.[1] ?? "")
+      .length > 0;
   const edit = (
     messageId: string,
     content: string,
@@ -744,6 +749,11 @@ export function createMessages(
       }
       return writer(9, channelId).send(event, ...(recovery ? [recovery] : []));
     },
+    /** Whether this reply already shows in its channel, so sending it again would duplicate it. */
+    inChannel(id: string) {
+      const reply = find(id);
+      return !!reply && inChannel(reply);
+    },
     /** Copy an authored reply as a fresh top-level event, preserving its displayed semantics. */
     sendToChannel(row: ChannelMessage, root?: ChannelMessage) {
       const original = find(row.id);
@@ -762,6 +772,8 @@ export function createMessages(
         throw new Error(
           "Reload the thread reply before sending it to the channel",
         );
+      if (inChannel(original))
+        throw new Error("This reply is already in the channel");
       const attachmentSource = find(row.attachmentSourceId ?? row.id);
       if (
         !attachmentSource ||

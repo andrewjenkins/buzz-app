@@ -2783,7 +2783,7 @@ it.each(["peer", "own"] as const)(
         subscribeList: () => () => {},
         window: () => ({ rows: [row] }),
       },
-      messages: { report: vi.fn(async () => {}) },
+      messages: { report: vi.fn(async () => {}), inChannel: () => false },
       profiles: { subscribe: () => () => {}, event: () => undefined },
       read: async () => [],
       subscribeLive: () => () => {},
@@ -4531,7 +4531,15 @@ it("opens the exact source thread from a shared message", () => {
   }
 });
 
-it.each(["own", "other", "root", "pending", "archived", "read-only"])(
+it.each([
+  "own",
+  "other",
+  "root",
+  "pending",
+  "archived",
+  "read-only",
+  "in-channel",
+])(
   "offers Send to channel only for a writable authored reply: %s",
   async (scenario) => {
     const snapshot = {
@@ -4549,7 +4557,10 @@ it.each(["own", "other", "root", "pending", "archived", "read-only"])(
     const session = {
       viewer: row.authorId,
       channels: { list: () => snapshot, subscribeList: () => () => {} },
-      messages: { sendToChannel: send },
+      messages: {
+        sendToChannel: send,
+        inChannel: () => scenario === "in-channel",
+      },
       outbox: { supports: () => true },
       read: async () => [],
       subscribeLive: () => () => {},
