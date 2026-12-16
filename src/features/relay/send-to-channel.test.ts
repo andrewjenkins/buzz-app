@@ -414,15 +414,18 @@ it("refuses to send a reply that is already in the channel", async () => {
     /already in the channel/,
   );
   // A fresh session holds no copy, but the relay does, behind more than a
-  // page of newer posts.
+  // page of newer posts and stamped before the reply by a slower clock.
   const copy = copies[0];
   assert.exists(copy);
+  const early = message(author, "channel", copy.content, reply.created_at - 1, [
+    ["buzz:copy-of", reply.id],
+  ]);
   const newer = Array.from({ length: 501 }, (_, index) =>
     message(author, "channel", `Post ${index}`, copy.created_at + 1 + index),
   );
   const fresh = setup();
   await fresh.outbox.ready();
-  const cold = coldClient(fresh.outbox, relay([copy, ...newer]));
+  const cold = coldClient(fresh.outbox, relay([early, ...newer]));
   expect(cold.inChannel(reply.id)).toBe(false);
   await expect(cold.sendToChannel(row)).rejects.toThrow(
     /already in the channel/,

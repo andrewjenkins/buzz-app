@@ -256,7 +256,8 @@ export function createMessages(
       .length > 0;
   /** Whether the relay holds a copy of `reply`. It can't filter by
    * `buzz:copy-of`, so this pages back through the viewer's messages in the
-   * channel since the reply. */
+   * channel since the reply. The relay accepts a timestamp at most 15 minutes
+   * off its clock, so a copy from a slower clock is at most 30 minutes older. */
   const relayHoldsCopy = async (reply: EventData, channelId: string) => {
     if (!readRelay || !viewer) return false;
     const limit = 500;
@@ -266,7 +267,7 @@ export function createMessages(
         kinds: [9],
         authors: [viewer],
         "#h": [channelId],
-        since: reply.created_at,
+        since: reply.created_at - 2 * 15 * 60,
         ...(until === undefined ? {} : { until }),
         limit,
       });
