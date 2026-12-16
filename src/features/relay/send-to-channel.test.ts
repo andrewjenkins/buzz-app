@@ -8,7 +8,7 @@ import {
 import { createOutbox } from "./outbox";
 import { foldMessages } from "./fold";
 import { keypair, message, signed } from "./testing";
-import type { EventData, RelayEvent } from "./events";
+import type { EventData, ReadFilter, RelayEvent } from "./events";
 
 const author = keypair();
 const other = keypair();
@@ -302,6 +302,63 @@ it("shares a relay-attributed reply with edited media only under explicit signin
   ).toBe(false);
 });
 
+/** The relay's newest events matching a filter's time range. */
+const relay = (events: EventData[]) => async (filter: ReadFilter) =>
+  events
+    .filter(
+      (event) =>
+        event.created_at >= (filter.since ?? 0) &&
+        event.created_at <= (filter.until ?? Infinity),
+    )
+    .sort((a, b) => b.created_at - a.created_at)
+    .slice(0, filter.limit);
+/** A session that loaded only the thread, seeing copies it sends itself. */
+function coldClient(
+  outbox: ReturnType<typeof setup>["outbox"],
+  readRelay: (filter: ReadFilter) => Promise<readonly EventData[]>,
+) {
+  return createMessages(
+    outbox,
+    author.pubkey,
+    (id) => [root, reply].find((event) => event.id === id),
+    () => [],
+    () => {},
+    () => true,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    (id) =>
+      outbox
+        .snapshot()
+        .map((item) => item.event)
+        .filter((event) =>
+          event.tags.some(([n, v]) => n === "buzz:copy-of" && v === id),
+        ),
+    undefined,
+    undefined,
+    undefined,
+    readRelay,
+  );
+}
+it("sends once when the same reply is sent twice while the relay is asked", async () => {
+  const { outbox, row } = setup();
+  await outbox.ready();
+  let answer: (events: EventData[]) => void = () => {};
+  const asked = new Promise<EventData[]>((resolve) => {
+    answer = resolve;
+  });
+  const cold = coldClient(outbox, () => asked);
+  const sends = [cold.sendToChannel(row), cold.sendToChannel(row)];
+  answer([]);
+  const results = await Promise.allSettled(sends);
+  expect(results.map((result) => result.status).sort()).toEqual([
+    "fulfilled",
+    "rejected",
+  ]);
+  expect(outbox.snapshot()).toHaveLength(1);
+});
 function linkedSetup() {
   const { messages: base, row, outbox } = setup();
   const copies: EventData[] = [];
@@ -356,29 +413,21 @@ it("refuses to send a reply that is already in the channel", async () => {
   await expect(messages.sendToChannel(row)).rejects.toThrow(
     /already in the channel/,
   );
-  // A fresh session holds no copy, but the relay does.
-  const cold = createMessages(
-    outbox,
-    author.pubkey,
-    (id) => [root, reply].find((event) => event.id === id),
-    () => [],
-    () => {},
-    () => true,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    async () => copies,
+  // A fresh session holds no copy, but the relay does, behind more than a
+  // page of newer posts.
+  const copy = copies[0];
+  assert.exists(copy);
+  const newer = Array.from({ length: 501 }, (_, index) =>
+    message(author, "channel", `Post ${index}`, copy.created_at + 1 + index),
   );
+  const fresh = setup();
+  await fresh.outbox.ready();
+  const cold = coldClient(fresh.outbox, relay([copy, ...newer]));
   expect(cold.inChannel(reply.id)).toBe(false);
   await expect(cold.sendToChannel(row)).rejects.toThrow(
     /already in the channel/,
   );
+  expect(fresh.outbox.snapshot()).toHaveLength(0);
   expect(outbox.snapshot()).toHaveLength(before);
   const broadcast = message(author, "channel", "Also here", 3, [
     ["e", root.id, "", "reply"],

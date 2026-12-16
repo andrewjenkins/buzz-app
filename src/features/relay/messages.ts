@@ -23,7 +23,7 @@ import { isThreadContent, threadReference } from "./thread-reference";
 import { threadExcerpt } from "../markdown/plain-text";
 import { reactionTarget as reactionTargetId } from "./reaction-target";
 import { safeMessageUrl } from "./message-content";
-import type { EventData } from "./events";
+import type { EventData, ReadFilter } from "./events";
 import type { Outbox, OutboxRecovery, OutgoingEvent } from "./outbox";
 import { signedMessageTokenTags } from "../messages/message-tokens";
 import { canClaimThreadTitle } from "../messages/thread-title-line";
@@ -102,9 +102,8 @@ export function createMessages(
   ) => Promise<
     { row: ChannelMessage; events: readonly EventData[] } | undefined
   >,
-  /** Copies of `reply` the relay holds in its channel, which the loaded
-   * events may not include. */
-  relayCopiesOf?: (reply: EventData) => Promise<readonly EventData[]>,
+  /** Reads relay-held events, which the loaded ones may not include. */
+  readRelay?: (filter: ReadFilter) => Promise<readonly EventData[]>,
 ) {
   const writer = (
     kind: number,
@@ -255,6 +254,35 @@ export function createMessages(
     reply.tags.some(([name, value]) => name === "broadcast" && value === "1") ||
     linkedCopies(reply, reply.tags.find(([name]) => name === "h")?.[1] ?? "")
       .length > 0;
+  /** Whether the relay holds a copy of `reply`. It can't filter by
+   * `buzz:copy-of`, so this pages back through the viewer's messages in the
+   * channel since the reply. */
+  const relayHoldsCopy = async (reply: EventData, channelId: string) => {
+    if (!readRelay || !viewer) return false;
+    const limit = 500;
+    let until: number | undefined;
+    for (;;) {
+      const page = await readRelay({
+        kinds: [9],
+        authors: [viewer],
+        "#h": [channelId],
+        since: reply.created_at,
+        ...(until === undefined ? {} : { until }),
+        limit,
+      });
+      if (
+        page.some((event) =>
+          event.tags.some(
+            ([name, value]) => name === "buzz:copy-of" && value === reply.id,
+          ),
+        )
+      )
+        return true;
+      const oldest = Math.min(...page.map((event) => event.created_at));
+      if (page.length < limit || oldest === until) return false;
+      until = oldest;
+    }
+  };
   const edit = (
     messageId: string,
     content: string,
@@ -800,7 +828,12 @@ export function createMessages(
           ? threadExcerpt(root.content)
           : undefined;
       const content = row.sourceContent ?? row.content;
-      if ((await relayCopiesOf?.(original))?.length)
+      // Offline, the send queues as it always has. A send of this reply made
+      // while the relay answered is a local copy by now.
+      if (
+        (await relayHoldsCopy(original, channelId).catch(() => false)) ||
+        inChannel(original)
+      )
         throw new Error("This reply is already in the channel");
       return writer(9, channelId).send({
         kind: 9,

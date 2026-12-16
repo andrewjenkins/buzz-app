@@ -4124,20 +4124,7 @@ export function createRelaySession(
             }
           : undefined,
         transport
-          ? async (reply) => {
-              const channelId = reply.tags.find(([name]) => name === "h")?.[1];
-              if (!channelId) return [];
-              // The relay can't filter by `buzz:copy-of`, so read the
-              // viewer's messages in the channel since the reply.
-              const filters = [
-                {
-                  kinds: [9],
-                  authors: [transport.viewer],
-                  "#h": [channelId],
-                  since: reply.created_at,
-                  limit: 500,
-                },
-              ];
+          ? (filter) => {
               const settings = {
                 signal: AbortSignal.any([
                   lifetime.signal,
@@ -4145,20 +4132,9 @@ export function createRelaySession(
                 ]),
                 priority: "foreground",
               } as const;
-              try {
-                const events = await finiteRead(filters, settings, (signal) =>
-                  readVerified(filters, { ...settings, signal }),
-                );
-                return events.filter((event) =>
-                  event.tags.some(
-                    ([name, value]) =>
-                      name === "buzz:copy-of" && value === reply.id,
-                  ),
-                );
-              } catch {
-                // Offline, the send queues as it always has.
-                return [];
-              }
+              return finiteRead([filter], settings, (signal) =>
+                readVerified([filter], { ...settings, signal }),
+              );
             }
           : undefined,
       ),
