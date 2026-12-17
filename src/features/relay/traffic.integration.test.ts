@@ -571,51 +571,57 @@ it("makes a thread title from the body the relay holds, never an edit the relay 
   expect(claim.created_at).toBeGreaterThan(corrected.created_at);
 });
 
-it("does not copy a reply to its channel when an open thread receives its deletion during the check", async () => {
-  const root = message(other, "c", "A thread", 10);
-  const reply = message(viewer, "c", "Draft", 11, [
-    ["e", root.id, "", "reply"],
-  ]);
-  const edit = signed(viewer, {
-    kind: 40003,
-    content: "Edited",
-    created_at: 12,
-    tags: [
-      ["h", "c"],
-      ["e", reply.id],
-    ],
-  });
-  const h = fixture([root, reply, edit]);
-  await h.open();
-  h.reconnect();
-  const thread = h.session.thread("c", root.id);
-  await flush();
-  await flush();
-  const row = foldMessages("c", relay.pubkey, [root, reply, edit], {
-    includeReplies: true,
-  }).find((item) => item.id === reply.id);
-  assert.exists(row);
-  // The copy lookup is still out when another device's deletion arrives;
-  // the relay's later reads don't have it yet.
-  const lookup = h.staleRead();
-  const sending = h.session.messages.sendToChannel(row);
-  await flush();
-  h.emit([
-    signed(viewer, {
-      kind: 5,
-      content: "",
-      created_at: 13,
+it.each([
+  [5, "", /deleted/],
+  [40003, "Redacted", /changed/],
+])(
+  "does not copy a reply to its channel when an open thread receives kind %i of it during the check",
+  async (kind, content, error) => {
+    const root = message(other, "c", "A thread", 10);
+    const reply = message(viewer, "c", "Draft", 11, [
+      ["e", root.id, "", "reply"],
+    ]);
+    const edit = signed(viewer, {
+      kind: 40003,
+      content: "Edited",
+      created_at: 12,
       tags: [
         ["h", "c"],
         ["e", reply.id],
       ],
-    }),
-  ]);
-  lookup.resolve([]);
-  await expect(sending).rejects.toThrow(/deleted/);
-  expect(h.signings).toHaveLength(0);
-  thread.dispose();
-});
+    });
+    const h = fixture([root, reply, edit]);
+    await h.open();
+    h.reconnect();
+    const thread = h.session.thread("c", root.id);
+    await flush();
+    await flush();
+    const row = foldMessages("c", relay.pubkey, [root, reply, edit], {
+      includeReplies: true,
+    }).find((item) => item.id === reply.id);
+    assert.exists(row);
+    // The copy lookup is still out when another device's change arrives;
+    // the relay's later reads don't have it yet.
+    const lookup = h.staleRead();
+    const sending = h.session.messages.sendToChannel(row);
+    await flush();
+    h.emit([
+      signed(viewer, {
+        kind,
+        content,
+        created_at: 13,
+        tags: [
+          ["h", "c"],
+          ["e", reply.id],
+        ],
+      }),
+    ]);
+    lookup.resolve([]);
+    await expect(sending).rejects.toThrow(error);
+    expect(h.signings).toHaveLength(0);
+    thread.dispose();
+  },
+);
 
 it("removes a visible h-less reaction when its owner deletion arrives from live traffic", async () => {
   const root = message(other, "c", "reacted", 1);

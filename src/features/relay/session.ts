@@ -4072,9 +4072,19 @@ export function createRelaySession(
               // The only local input: this device's edits of the message, and
               // its deletions of those edits, still pending now. One the relay
               // refused is shown by no other client.
+              // Edits and deletions an open thread already received: one that
+              // arrived during these reads must still count.
+              const retained = retainedThreadEvents();
+              const received = retained.filter(
+                (event) =>
+                  event.kind === 40003 &&
+                  event.tags.some(
+                    ([name, value]) => name === "e" && value === original.id,
+                  ),
+              );
               const targets = new Set([
                 original.id,
-                ...edits.map((event) => event.id),
+                ...[...edits, ...received].map((event) => event.id),
               ]);
               const pending = local().flatMap(({ event, signed, refused }) =>
                 !refused && (event.kind === 40003 || event.kind === 5)
@@ -4098,15 +4108,15 @@ export function createRelaySession(
                     (event.kind === 5 || value === original.id),
                 ),
               );
-              // Deletions an open thread already received: one that arrived
-              // during these reads must still count.
-              const received = retainedThreadEvents().filter(
-                (event) =>
-                  (event.kind === 5 || event.kind === 9005) &&
-                  event.tags.some(
-                    ([name, value]) =>
-                      name === "e" && !!value && targets.has(value),
-                  ),
+              received.push(
+                ...retained.filter(
+                  (event) =>
+                    (event.kind === 5 || event.kind === 9005) &&
+                    event.tags.some(
+                      ([name, value]) =>
+                        name === "e" && !!value && targets.has(value),
+                    ),
+                ),
               );
               const events = [
                 ...new Map(
