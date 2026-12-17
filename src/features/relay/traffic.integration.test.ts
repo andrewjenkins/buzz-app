@@ -3,7 +3,7 @@ import type { EventTemplate } from "nostr-tools";
 import { createRelaySession } from "./session";
 import { foldMessages } from "./fold";
 import { PublishRejected, type OutgoingEvent } from "./outbox";
-import { RelayReadTooLarge } from "./errors";
+import { ReadError, RelayReadTooLarge } from "./errors";
 import type { RelayEvent } from "./events";
 import {
   bounds,
@@ -56,6 +56,7 @@ function fixture(
   const stop = vi.fn();
   const accepted = new Map<string, RelayEvent>();
   let stale: ReturnType<typeof deferred<RelayEvent[]>> | undefined;
+  let failure: unknown;
   const transport = {
     viewer: viewer.pubkey,
     relayAuthor: relay.pubkey,
@@ -99,6 +100,7 @@ function fixture(
           roster(relay, "other", [viewer.pubkey]),
           metadata(relay, "other", "Other"),
         ];
+      if (failure) throw failure;
       if (stale) {
         const pending = stale;
         stale = undefined;
@@ -156,6 +158,7 @@ function fixture(
     reconnect: () => resetTraffic(),
     retrying: () => retrying(),
     staleRead: () => (stale = deferred<RelayEvent[]>()),
+    failReads: (error: unknown) => (failure = error),
     async open() {
       owner.session.channels.ensureList();
       await flush();
@@ -651,26 +654,31 @@ it("finds a reply's channel copy over HTTP while the socket retries", async () =
   expect(h.signings).toHaveLength(0);
 });
 
-it("asks for a retry when an over-budget read fails while the socket retries", async () => {
-  const root = message(other, "c", "A thread", 10);
-  const reply = message(viewer, "c", "Draft", 11, [
-    ["e", root.id, "", "reply"],
-  ]);
-  const h = fixture([root, reply]);
-  await h.open();
-  const row = foldMessages("c", relay.pubkey, [root, reply], {
-    includeReplies: true,
-  }).find((item) => item.id === reply.id);
-  assert.exists(row);
-  h.retrying();
-  await flush();
-  const lookup = h.staleRead();
-  const sending = h.session.messages.sendToChannel(row);
-  await flush();
-  lookup.reject(new RelayReadTooLarge());
-  await expect(sending).rejects.toThrow(/Try again/);
-  expect(h.signings).toHaveLength(0);
-});
+it.each([
+  ["an over-budget read", new RelayReadTooLarge()],
+  ["an HTTP 503", new ReadError("unavailable", "query timed out", 503, 60_000)],
+])(
+  "asks for a retry when %s fails while the socket retries",
+  async (_, failure) => {
+    const root = message(other, "c", "A thread", 10);
+    const reply = message(viewer, "c", "Draft", 11, [
+      ["e", root.id, "", "reply"],
+    ]);
+    const h = fixture([root, reply]);
+    await h.open();
+    const row = foldMessages("c", relay.pubkey, [root, reply], {
+      includeReplies: true,
+    }).find((item) => item.id === reply.id);
+    assert.exists(row);
+    h.retrying();
+    await flush();
+    h.failReads(failure);
+    await expect(h.session.messages.sendToChannel(row)).rejects.toThrow(
+      /Try again/,
+    );
+    expect(h.signings).toHaveLength(0);
+  },
+);
 
 it("removes a visible h-less reaction when its owner deletion arrives from live traffic", async () => {
   const root = message(other, "c", "reacted", 1);

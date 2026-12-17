@@ -4165,13 +4165,15 @@ export function createRelaySession(
                 priority: "foreground",
               } as const;
               // A read can succeed over HTTP while the socket retries; only
-              // an unreachable relay while disconnected means offline.
+              // an unreachable relay while disconnected means offline. An HTTP
+              // status means something answered, so the user retries instead.
               return finiteRead([filter], settings, (signal) =>
                 readVerified([filter], { ...settings, signal }),
               ).catch((error) => {
                 if (
                   liveSnapshot.status === "connected" ||
-                  readErrorKind(error) !== "unavailable"
+                  readErrorKind(error) !== "unavailable" ||
+                  (error instanceof ReadError && error.status !== undefined)
                 )
                   throw error;
                 return undefined;

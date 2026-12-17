@@ -103,7 +103,7 @@ export function createMessages(
     { row: ChannelMessage; events: readonly EventData[] } | undefined
   >,
   /** Reads relay-held events, which the loaded ones may not include.
-   * Resolves undefined when it fails while disconnected. */
+   * Resolves undefined when the relay is unreachable while disconnected. */
   readRelay?: (filter: ReadFilter) => Promise<readonly EventData[] | undefined>,
 ) {
   const writer = (
