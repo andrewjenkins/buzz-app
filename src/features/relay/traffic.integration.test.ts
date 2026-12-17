@@ -3,6 +3,7 @@ import type { EventTemplate } from "nostr-tools";
 import { createRelaySession } from "./session";
 import { foldMessages } from "./fold";
 import { PublishRejected, type OutgoingEvent } from "./outbox";
+import { RelayReadTooLarge } from "./errors";
 import type { RelayEvent } from "./events";
 import {
   bounds,
@@ -575,11 +576,12 @@ it("makes a thread title from the body the relay holds, never an edit the relay 
 });
 
 it.each([
-  [5, "", /deleted/],
-  [40003, "Redacted", /changed/],
+  [5, "", /deleted/, "open"],
+  [40003, "Redacted", /changed/, "open"],
+  [5, "", /deleted/, "closed"],
 ])(
-  "does not copy a reply to its channel when an open thread receives kind %i of it during the check",
-  async (kind, content, error) => {
+  "does not copy a reply to its channel when kind %i of it arrives during the check (thread %s)",
+  async (kind, content, error, view) => {
     const root = message(other, "c", "A thread", 10);
     const reply = message(viewer, "c", "Draft", 11, [
       ["e", root.id, "", "reply"],
@@ -619,6 +621,7 @@ it.each([
         ],
       }),
     ]);
+    if (view === "closed") thread.dispose();
     lookup.resolve([]);
     await expect(sending).rejects.toThrow(error);
     expect(h.signings).toHaveLength(0);
@@ -645,6 +648,27 @@ it("finds a reply's channel copy over HTTP while the socket retries", async () =
   await expect(h.session.messages.sendToChannel(row)).rejects.toThrow(
     /already in the channel/,
   );
+  expect(h.signings).toHaveLength(0);
+});
+
+it("asks for a retry when an over-budget read fails while the socket retries", async () => {
+  const root = message(other, "c", "A thread", 10);
+  const reply = message(viewer, "c", "Draft", 11, [
+    ["e", root.id, "", "reply"],
+  ]);
+  const h = fixture([root, reply]);
+  await h.open();
+  const row = foldMessages("c", relay.pubkey, [root, reply], {
+    includeReplies: true,
+  }).find((item) => item.id === reply.id);
+  assert.exists(row);
+  h.retrying();
+  await flush();
+  const lookup = h.staleRead();
+  const sending = h.session.messages.sendToChannel(row);
+  await flush();
+  lookup.reject(new RelayReadTooLarge());
+  await expect(sending).rejects.toThrow(/Try again/);
   expect(h.signings).toHaveLength(0);
 });
 

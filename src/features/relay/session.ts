@@ -4072,9 +4072,13 @@ export function createRelaySession(
               // The only local input: this device's edits of the message, and
               // its deletions of those edits, still pending now. One the relay
               // refused is shown by no other client.
-              // Edits and deletions an open thread already received: one that
-              // arrived during these reads must still count.
-              const retained = retainedThreadEvents();
+              // Edits and deletions this session already received, in an
+              // open thread or live: one that arrived during these reads
+              // must still count.
+              const retained = [
+                ...retainedThreadEvents(),
+                ...recent.entries().map(([, item]) => item.event),
+              ];
               const received = retained.filter(
                 (event) =>
                   event.kind === 40003 &&
@@ -4160,12 +4164,16 @@ export function createRelaySession(
                 fresh: true,
                 priority: "foreground",
               } as const;
-              // A read can succeed over HTTP while the socket retries; one
-              // that fails while disconnected means offline.
+              // A read can succeed over HTTP while the socket retries; only
+              // an unreachable relay while disconnected means offline.
               return finiteRead([filter], settings, (signal) =>
                 readVerified([filter], { ...settings, signal }),
               ).catch((error) => {
-                if (liveSnapshot.status === "connected") throw error;
+                if (
+                  liveSnapshot.status === "connected" ||
+                  readErrorKind(error) !== "unavailable"
+                )
+                  throw error;
                 return undefined;
               });
             }
