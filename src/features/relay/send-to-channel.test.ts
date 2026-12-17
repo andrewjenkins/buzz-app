@@ -399,6 +399,25 @@ it("does not send a reply deleted or edited on another device while the relay is
   })).sendToChannel(row);
   expect(outbox.snapshot().map((item) => item.event.kind)).toEqual([9]);
 });
+it("reads the reply's state after the copy lookup, so a deletion between pages cancels", async () => {
+  const { outbox, row } = setup();
+  await outbox.ready();
+  const full = Array.from({ length: 500 }, (_, index) =>
+    message(author, "channel", `Post ${index}`, 1000 + index),
+  );
+  let deleted = false;
+  let reads = 0;
+  const cold = coldClient(
+    outbox,
+    async (filter) => {
+      if (reads++) deleted = true;
+      return relay(full)(filter);
+    },
+    async () => (deleted ? undefined : { row, events: [] }),
+  );
+  await expect(cold.sendToChannel(row)).rejects.toThrow(/deleted/);
+  expect(outbox.snapshot()).toHaveLength(0);
+});
 it("asks for a retry when the relay check fails partway, and queues offline", async () => {
   const { outbox, row } = setup();
   await outbox.ready();

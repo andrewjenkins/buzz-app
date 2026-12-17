@@ -854,19 +854,17 @@ export function createMessages(
           : undefined;
       const content = row.sourceContent ?? row.content;
       const before = changed.get(original.id);
-      // The reply as the relay holds it now, with this device's pending
-      // changes; undefined when it can't be read.
-      const [held, current] = await Promise.all([
-        relayHoldsCopy(original, channelId),
-        currentMessage
-          ? verifiedOwner(row.authorId)
-              .then((owner) => currentMessage(original, owner))
-              .then(
-                (found) => ({ found }),
-                () => undefined,
-              )
-          : undefined,
-      ]);
+      const held = await relayHoldsCopy(original, channelId);
+      // The reply as the relay holds it after that lookup, with this device's
+      // pending changes; undefined when it can't be read.
+      const current = currentMessage
+        ? await verifiedOwner(row.authorId)
+            .then((owner) => currentMessage(original, owner))
+            .then(
+              (found) => ({ found }),
+              () => undefined,
+            )
+        : undefined;
       // A send of this reply made while the relay answered is a local copy by now.
       if (held || inChannel(original))
         throw new Error("This reply is already in the channel");
