@@ -4098,11 +4098,25 @@ export function createRelaySession(
                     (event.kind === 5 || value === original.id),
                 ),
               );
+              // Deletions an open thread already received: one that arrived
+              // during these reads must still count.
+              const received = retainedThreadEvents().filter(
+                (event) =>
+                  (event.kind === 5 || event.kind === 9005) &&
+                  event.tags.some(
+                    ([name, value]) =>
+                      name === "e" && !!value && targets.has(value),
+                  ),
+              );
               const events = [
                 ...new Map(
-                  [original, ...overlays, ...removals, ...unsent].map(
-                    (event) => [event.id, event],
-                  ),
+                  [
+                    original,
+                    ...overlays,
+                    ...removals,
+                    ...unsent,
+                    ...received,
+                  ].map((event) => [event.id, event]),
                 ).values(),
               ];
               const row = foldMessages(
