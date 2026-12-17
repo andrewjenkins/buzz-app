@@ -4152,7 +4152,6 @@ export function createRelaySession(
           : undefined,
         transport
           ? (filter) => {
-              if (liveSnapshot.status !== "connected") return undefined;
               const settings = {
                 signal: AbortSignal.any([
                   lifetime.signal,
@@ -4161,9 +4160,14 @@ export function createRelaySession(
                 fresh: true,
                 priority: "foreground",
               } as const;
+              // A read can succeed over HTTP while the socket retries; one
+              // that fails while disconnected means offline.
               return finiteRead([filter], settings, (signal) =>
                 readVerified([filter], { ...settings, signal }),
-              );
+              ).catch((error) => {
+                if (liveSnapshot.status === "connected") throw error;
+                return undefined;
+              });
             }
           : undefined,
       ),

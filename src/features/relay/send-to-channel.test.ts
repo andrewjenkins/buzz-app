@@ -445,7 +445,7 @@ it("asks for a retry when an online check fails, and queues offline", async () =
   for (const client of failed)
     await expect(client.sendToChannel(row)).rejects.toThrow(/Try again/);
   expect(outbox.snapshot()).toHaveLength(0);
-  await coldClient(outbox, () => undefined, found).sendToChannel(row);
+  await coldClient(outbox, async () => undefined, found).sendToChannel(row);
   expect(outbox.snapshot().map((item) => item.event.kind)).toEqual([9]);
 });
 function linkedSetup() {

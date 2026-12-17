@@ -50,6 +50,7 @@ function fixture(
     result: ReturnType<typeof deferred<void>>;
   }[] = [];
   let resetTraffic = () => {};
+  let retrying = () => {};
   let incoming!: (events: readonly RelayEvent[]) => void;
   const stop = vi.fn();
   const accepted = new Map<string, RelayEvent>();
@@ -60,6 +61,7 @@ function fixture(
     media: () => undefined,
     subscribe(callbacks: import("./live").LiveCallbacks) {
       incoming = callbacks.receive;
+      retrying = () => callbacks.state({ status: "retrying", routes: [] });
       resetTraffic = () => {
         callbacks.state({ status: "connected", routes: [] });
         callbacks.state({ status: "retrying", routes: [] });
@@ -151,6 +153,7 @@ function fixture(
     stop,
     emit: (events: readonly RelayEvent[]) => incoming(events),
     reconnect: () => resetTraffic(),
+    retrying: () => retrying(),
     staleRead: () => (stale = deferred<RelayEvent[]>()),
     async open() {
       owner.session.channels.ensureList();
@@ -622,6 +625,28 @@ it.each([
     thread.dispose();
   },
 );
+
+it("finds a reply's channel copy over HTTP while the socket retries", async () => {
+  const root = message(other, "c", "A thread", 10);
+  const reply = message(viewer, "c", "Draft", 11, [
+    ["e", root.id, "", "reply"],
+  ]);
+  const history = [root, reply];
+  const h = fixture(history);
+  await h.open();
+  const row = foldMessages("c", relay.pubkey, [root, reply], {
+    includeReplies: true,
+  }).find((item) => item.id === reply.id);
+  assert.exists(row);
+  // Another device's copy, which this session never loaded.
+  history.push(message(viewer, "c", "Draft", 12, [["buzz:copy-of", reply.id]]));
+  h.retrying();
+  await flush();
+  await expect(h.session.messages.sendToChannel(row)).rejects.toThrow(
+    /already in the channel/,
+  );
+  expect(h.signings).toHaveLength(0);
+});
 
 it("removes a visible h-less reaction when its owner deletion arrives from live traffic", async () => {
   const root = message(other, "c", "reacted", 1);

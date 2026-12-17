@@ -103,8 +103,8 @@ export function createMessages(
     { row: ChannelMessage; events: readonly EventData[] } | undefined
   >,
   /** Reads relay-held events, which the loaded ones may not include.
-   * Undefined while disconnected. */
-  readRelay?: (filter: ReadFilter) => Promise<readonly EventData[]> | undefined,
+   * Resolves undefined when it fails while disconnected. */
+  readRelay?: (filter: ReadFilter) => Promise<readonly EventData[] | undefined>,
 ) {
   const writer = (
     kind: number,
@@ -267,7 +267,7 @@ export function createMessages(
     const limit = 500;
     let until: number | undefined;
     for (;;) {
-      const read = readRelay({
+      const page = await readRelay({
         kinds: [9],
         authors: [viewer],
         "#h": [channelId],
@@ -275,11 +275,11 @@ export function createMessages(
         ...(until === undefined ? {} : { until }),
         limit,
         consistency: "strong",
-      });
-      if (!read && until === undefined) return undefined;
-      const page = await (read ?? Promise.reject()).catch(() => {
+      }).catch(() => {
         throw new Error(checkFailed);
       });
+      if (!page && until === undefined) return undefined;
+      if (!page) throw new Error(checkFailed);
       if (
         page.some((event) =>
           event.tags.some(
