@@ -4128,6 +4128,7 @@ export function createRelaySession(
           : undefined,
         transport
           ? (filter) => {
+              if (liveSnapshot.status !== "connected") return undefined;
               const settings = {
                 signal: AbortSignal.any([
                   lifetime.signal,

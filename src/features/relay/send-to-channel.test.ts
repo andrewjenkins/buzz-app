@@ -6,7 +6,6 @@ import {
   signMessageTokens,
 } from "../messages/message-tokens";
 import { createOutbox } from "./outbox";
-import { RelayReadTooLarge } from "./errors";
 import { foldMessages } from "./fold";
 import { keypair, message, signed } from "./testing";
 import type { EventData, ReadFilter, RelayEvent } from "./events";
@@ -316,7 +315,7 @@ const relay = (events: EventData[]) => async (filter: ReadFilter) =>
 /** A session that loaded only the thread, seeing copies it sends itself. */
 function coldClient(
   outbox: ReturnType<typeof setup>["outbox"],
-  readRelay: (filter: ReadFilter) => Promise<readonly EventData[]>,
+  readRelay: Parameters<typeof createMessages>[15],
   current?: Parameters<typeof createMessages>[14],
 ) {
   return createMessages(
@@ -418,7 +417,7 @@ it("reads the reply's state after the copy lookup, so a deletion between pages c
   await expect(cold.sendToChannel(row)).rejects.toThrow(/deleted/);
   expect(outbox.snapshot()).toHaveLength(0);
 });
-it("asks for a retry when the relay check fails partway, and queues offline", async () => {
+it("asks for a retry when an online check fails, and queues offline", async () => {
   const { outbox, row } = setup();
   await outbox.ready();
   const full = Array.from({ length: 500 }, (_, index) =>
@@ -429,15 +428,24 @@ it("asks for a retry when the relay check fails partway, and queues offline", as
     if (reads++) throw new Error("timed out");
     return relay(full)(filter);
   });
-  await expect(partial.sendToChannel(row)).rejects.toThrow(/Try again/);
-  const tooLarge = coldClient(outbox, async () => {
-    throw new RelayReadTooLarge();
-  });
-  await expect(tooLarge.sendToChannel(row)).rejects.toThrow(/Try again/);
+  const found = async () => ({ row, events: [] });
+  const failed = [
+    partial,
+    coldClient(
+      outbox,
+      async () => {
+        throw new Error("timed out");
+      },
+      found,
+    ),
+    coldClient(outbox, relay([]), async () => {
+      throw new Error("timed out");
+    }),
+  ];
+  for (const client of failed)
+    await expect(client.sendToChannel(row)).rejects.toThrow(/Try again/);
   expect(outbox.snapshot()).toHaveLength(0);
-  await coldClient(outbox, async () => {
-    throw new Error("offline");
-  }).sendToChannel(row);
+  await coldClient(outbox, () => undefined, found).sendToChannel(row);
   expect(outbox.snapshot().map((item) => item.event.kind)).toEqual([9]);
 });
 function linkedSetup() {

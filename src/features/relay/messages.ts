@@ -8,7 +8,6 @@ import {
 import { byteSize, OUTBOX_INPUT_MAX_BYTES } from "./budget";
 import { attestedOwner } from "../agents/owner-attestation";
 import { hasEventProof } from "./events";
-import { RelayReadTooLarge } from "./errors";
 import type { ProfileQueries } from "./profile-directory";
 import { attachmentMessage, type UploadedAttachment } from "./attachments";
 import { validReactionContent, type CustomEmoji } from "./emoji";
@@ -103,8 +102,9 @@ export function createMessages(
   ) => Promise<
     { row: ChannelMessage; events: readonly EventData[] } | undefined
   >,
-  /** Reads relay-held events, which the loaded ones may not include. */
-  readRelay?: (filter: ReadFilter) => Promise<readonly EventData[]>,
+  /** Reads relay-held events, which the loaded ones may not include.
+   * Undefined while disconnected. */
+  readRelay?: (filter: ReadFilter) => Promise<readonly EventData[]> | undefined,
 ) {
   const writer = (
     kind: number,
@@ -259,31 +259,27 @@ export function createMessages(
    * `buzz:copy-of`, so this pages back through the viewer's messages in the
    * channel since the reply. The relay accepts a timestamp at most 15 minutes
    * off its clock, so a copy from a slower clock is at most 30 minutes older.
-   * Offline (the first read fails), it answers no and the send queues as it
-   * always has; a check that fails partway asks for a retry. */
+   * Undefined when it can't ask: offline, the send queues as it always has.
+   * An online check that fails asks for a retry. */
+  const checkFailed = "Couldn't check the channel for this reply. Try again.";
   const relayHoldsCopy = async (reply: EventData, channelId: string) => {
-    if (!readRelay || !viewer) return false;
+    if (!readRelay || !viewer) return undefined;
     const limit = 500;
     let until: number | undefined;
     for (;;) {
-      let page: readonly EventData[];
-      try {
-        page = await readRelay({
-          kinds: [9],
-          authors: [viewer],
-          "#h": [channelId],
-          since: reply.created_at - 2 * 15 * 60,
-          ...(until === undefined ? {} : { until }),
-          limit,
-          consistency: "strong",
-        });
-      } catch (error) {
-        if (until === undefined && !(error instanceof RelayReadTooLarge))
-          return false;
-        throw new Error(
-          "Couldn't check the channel for this reply. Try again.",
-        );
-      }
+      const read = readRelay({
+        kinds: [9],
+        authors: [viewer],
+        "#h": [channelId],
+        since: reply.created_at - 2 * 15 * 60,
+        ...(until === undefined ? {} : { until }),
+        limit,
+        consistency: "strong",
+      });
+      if (!read && until === undefined) return undefined;
+      const page = await (read ?? Promise.reject()).catch(() => {
+        throw new Error(checkFailed);
+      });
       if (
         page.some((event) =>
           event.tags.some(
@@ -856,15 +852,17 @@ export function createMessages(
       const before = changed.get(original.id);
       const held = await relayHoldsCopy(original, channelId);
       // The reply as the relay holds it after that lookup, with this device's
-      // pending changes; undefined when it can't be read.
-      const current = currentMessage
-        ? await verifiedOwner(row.authorId)
-            .then((owner) => currentMessage(original, owner))
-            .then(
-              (found) => ({ found }),
-              () => undefined,
-            )
-        : undefined;
+      // pending changes. Online only, like the lookup.
+      const current =
+        held === undefined || !currentMessage
+          ? undefined
+          : {
+              found: await verifiedOwner(row.authorId)
+                .then((owner) => currentMessage(original, owner))
+                .catch(() => {
+                  throw new Error(checkFailed);
+                }),
+            };
       // A send of this reply made while the relay answered is a local copy by now.
       if (held || inChannel(original))
         throw new Error("This reply is already in the channel");
