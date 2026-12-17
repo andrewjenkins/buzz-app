@@ -4110,6 +4110,9 @@ export function createRelaySession(
                 transport.relayAuthor,
                 events,
                 {
+                  // A thread reply is a row too: sending it to the channel
+                  // reads its current state here.
+                  includeReplies: true,
                   signingAuthority: transport.archiveAuthority,
                   // Only this message's author matters, and its owner was
                   // verified for this read rather than peeked from a cache.
@@ -4130,6 +4133,7 @@ export function createRelaySession(
                   lifetime.signal,
                   AbortSignal.timeout(15_000),
                 ]),
+                fresh: true,
                 priority: "foreground",
               } as const;
               return finiteRead([filter], settings, (signal) =>

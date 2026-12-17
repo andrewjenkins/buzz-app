@@ -8,6 +8,7 @@ import {
 import { byteSize, OUTBOX_INPUT_MAX_BYTES } from "./budget";
 import { attestedOwner } from "../agents/owner-attestation";
 import { hasEventProof } from "./events";
+import { RelayReadTooLarge } from "./errors";
 import type { ProfileQueries } from "./profile-directory";
 import { attachmentMessage, type UploadedAttachment } from "./attachments";
 import { validReactionContent, type CustomEmoji } from "./emoji";
@@ -257,20 +258,32 @@ export function createMessages(
   /** Whether the relay holds a copy of `reply`. It can't filter by
    * `buzz:copy-of`, so this pages back through the viewer's messages in the
    * channel since the reply. The relay accepts a timestamp at most 15 minutes
-   * off its clock, so a copy from a slower clock is at most 30 minutes older. */
+   * off its clock, so a copy from a slower clock is at most 30 minutes older.
+   * Offline (the first read fails), it answers no and the send queues as it
+   * always has; a check that fails partway asks for a retry. */
   const relayHoldsCopy = async (reply: EventData, channelId: string) => {
     if (!readRelay || !viewer) return false;
     const limit = 500;
     let until: number | undefined;
     for (;;) {
-      const page = await readRelay({
-        kinds: [9],
-        authors: [viewer],
-        "#h": [channelId],
-        since: reply.created_at - 2 * 15 * 60,
-        ...(until === undefined ? {} : { until }),
-        limit,
-      });
+      let page: readonly EventData[];
+      try {
+        page = await readRelay({
+          kinds: [9],
+          authors: [viewer],
+          "#h": [channelId],
+          since: reply.created_at - 2 * 15 * 60,
+          ...(until === undefined ? {} : { until }),
+          limit,
+          consistency: "strong",
+        });
+      } catch (error) {
+        if (until === undefined && !(error instanceof RelayReadTooLarge))
+          return false;
+        throw new Error(
+          "Couldn't check the channel for this reply. Try again.",
+        );
+      }
       if (
         page.some((event) =>
           event.tags.some(
@@ -841,16 +854,30 @@ export function createMessages(
           : undefined;
       const content = row.sourceContent ?? row.content;
       const before = changed.get(original.id);
-      // Offline, the send queues as it always has. A send of this reply made
-      // while the relay answered is a local copy by now.
-      if (
-        (await relayHoldsCopy(original, channelId).catch(() => false)) ||
-        inChannel(original)
-      )
+      // The reply as the relay holds it now, with this device's pending
+      // changes; undefined when it can't be read.
+      const [held, current] = await Promise.all([
+        relayHoldsCopy(original, channelId),
+        currentMessage
+          ? verifiedOwner(row.authorId)
+              .then((owner) => currentMessage(original, owner))
+              .then(
+                (found) => ({ found }),
+                () => undefined,
+              )
+          : undefined,
+      ]);
+      // A send of this reply made while the relay answered is a local copy by now.
+      if (held || inChannel(original))
         throw new Error("This reply is already in the channel");
       // A deletion removes only the copies that exist, and an edit reaches
-      // only those, so one made while the relay answered cancels the send.
-      if (changed.get(original.id) !== before)
+      // only those, so one made while the relay answered cancels the send:
+      // from any device per the relay, or offline, from this session.
+      if (current && !current.found) throw new Error("This reply was deleted");
+      if (
+        (current && current.found?.row.editId !== row.editId) ||
+        changed.get(original.id) !== before
+      )
         throw new Error("The reply changed. Send it to the channel again.");
       return writer(9, channelId).send({
         kind: 9,

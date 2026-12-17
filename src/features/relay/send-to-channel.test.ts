@@ -6,6 +6,7 @@ import {
   signMessageTokens,
 } from "../messages/message-tokens";
 import { createOutbox } from "./outbox";
+import { RelayReadTooLarge } from "./errors";
 import { foldMessages } from "./fold";
 import { keypair, message, signed } from "./testing";
 import type { EventData, ReadFilter, RelayEvent } from "./events";
@@ -316,6 +317,7 @@ const relay = (events: EventData[]) => async (filter: ReadFilter) =>
 function coldClient(
   outbox: ReturnType<typeof setup>["outbox"],
   readRelay: (filter: ReadFilter) => Promise<readonly EventData[]>,
+  current?: Parameters<typeof createMessages>[14],
 ) {
   return createMessages(
     outbox,
@@ -338,7 +340,7 @@ function coldClient(
         ),
     undefined,
     undefined,
-    undefined,
+    current,
     readRelay,
   );
 }
@@ -378,6 +380,46 @@ it("does not send a reply deleted while the relay is asked", async () => {
   await expect(send).rejects.toThrow(/changed/);
   expect(writer.publish).toHaveBeenCalledOnce();
   expect(outbox.snapshot()).toHaveLength(0);
+});
+it("does not send a reply deleted or edited on another device while the relay is asked", async () => {
+  const { outbox, row } = setup();
+  await outbox.ready();
+  const edited = { ...row, editId: "f".repeat(64) };
+  for (const [current, error] of [
+    [undefined, /deleted/],
+    [{ row: edited, events: [] }, /changed/],
+  ] as const) {
+    const cold = coldClient(outbox, relay([]), async () => current);
+    await expect(cold.sendToChannel(row)).rejects.toThrow(error);
+  }
+  expect(outbox.snapshot()).toHaveLength(0);
+  await coldClient(outbox, relay([]), async () => ({
+    row,
+    events: [],
+  })).sendToChannel(row);
+  expect(outbox.snapshot().map((item) => item.event.kind)).toEqual([9]);
+});
+it("asks for a retry when the relay check fails partway, and queues offline", async () => {
+  const { outbox, row } = setup();
+  await outbox.ready();
+  const full = Array.from({ length: 500 }, (_, index) =>
+    message(author, "channel", `Post ${index}`, 1000 + index),
+  );
+  let reads = 0;
+  const partial = coldClient(outbox, async (filter) => {
+    if (reads++) throw new Error("timed out");
+    return relay(full)(filter);
+  });
+  await expect(partial.sendToChannel(row)).rejects.toThrow(/Try again/);
+  const tooLarge = coldClient(outbox, async () => {
+    throw new RelayReadTooLarge();
+  });
+  await expect(tooLarge.sendToChannel(row)).rejects.toThrow(/Try again/);
+  expect(outbox.snapshot()).toHaveLength(0);
+  await coldClient(outbox, async () => {
+    throw new Error("offline");
+  }).sendToChannel(row);
+  expect(outbox.snapshot().map((item) => item.event.kind)).toEqual([9]);
 });
 function linkedSetup() {
   const { messages: base, row, outbox } = setup();
