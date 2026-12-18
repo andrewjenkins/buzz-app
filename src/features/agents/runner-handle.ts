@@ -191,7 +191,7 @@ export type RunnerHandleHost = {
   spend?(key: AgentKey, signal: AbortSignal): Promise<AttentionSpend>;
   recentAttention?(key: AgentKey): Promise<readonly AttentionActivity[]>;
   /** The agent's routing records, for its handle. */
-  routing?(key: AgentKey): RoutingStore;
+  routing?(key: AgentKey): RoutingStore | undefined;
 };
 
 /** Runner wake-queue inspection and cancellation exposed through AgentAttention. */
@@ -444,6 +444,8 @@ export function createRunnerHandle(
   lifetime = runner.controller.signal,
 ): AgentHandle {
   const protection = host.protection?.(agent);
+  // Only for an agent whose controller runs routing records.
+  const routing = host.routing?.(agent.key);
   const settings = run ? host.settings?.() : undefined;
   const workspaces = run ? host.workspaces?.(agent) : undefined;
   const creations = new Map<string, (event: RelayEvent) => void>();
@@ -762,7 +764,7 @@ export function createRunnerHandle(
       attention: createRunnerAttention(host, agent.key, lifetime, wakeControls),
       // Its changes are decided under this run's lifetime, as an Attention
       // write's are.
-      ...(host.routing && {
+      ...(routing && {
         routing: (({ read, update }) => ({
           read,
           update: (
@@ -777,7 +779,7 @@ export function createRunnerHandle(
                 options?.check?.();
               },
             }),
-        }))(host.routing(agent.key)),
+        }))(routing),
       }),
     },
     () => lifetime.throwIfAborted(),
