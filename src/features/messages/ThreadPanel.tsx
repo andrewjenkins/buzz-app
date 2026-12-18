@@ -3150,6 +3150,7 @@ function ThreadMessages({
     (!!composerRoot ||
       (!preview &&
         !soloConversation &&
+        !rootMissing &&
         !snapshot.recovering &&
         (snapshot.status === "idle" ||
           snapshot.status === "loading" ||
