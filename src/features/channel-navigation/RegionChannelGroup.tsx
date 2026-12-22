@@ -28,7 +28,6 @@ import type {
   SoloChannelGroupProps,
   SoloRowControl,
 } from "./solo-navigation-contract";
-import { headerCreateAction } from "./header-create-action";
 import { placeAfterName } from "./place-after-name";
 import { RegionDestinationContext } from "./SoloDestination";
 import { SoloDisclosure } from "./SoloDisclosure";
@@ -643,7 +642,7 @@ export function RegionChannelGroup(props: SoloChannelGroupProps) {
     !item.cached &&
     !item.archived &&
     !item.readOnly;
-  const sourceCreateAction = headerCreateAction(props);
+  const sourceCreateAction = props.headerCreateAction;
   const createAction =
     sourceCreateAction && writable(channel)
       ? {
