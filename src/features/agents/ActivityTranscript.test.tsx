@@ -1967,6 +1967,15 @@ it("shows which turn a restart interrupted, which one carries it on, and what ne
   // ACP replays date the latest turn's end while it still works.
   rerender(show([stopped, { ...resumed, endedAt: LIVE_AT + 9000 }], true));
   expect(turn("t-again").getByText("Running")).toBeVisible();
+
+  // A quiet automated turn the message had joined does not fold away.
+  const joined = { ...request("p3"), steer: true };
+  const timer = mkTurn([timerPrompt("p-t"), joined], {
+    turnId: "t-timer",
+    endedAt: LIVE_AT + 1000,
+  });
+  rerender(show([timer, resumed], true));
+  expect(turn("t-timer").getByText("Interrupted")).toBeVisible();
 });
 
 it("keeps an opened trailing note mounted and visible when a new tool starts", async () => {

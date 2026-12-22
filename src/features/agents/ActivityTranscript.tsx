@@ -660,8 +660,8 @@ function Turn({
     Boolean(turn.context);
 
   const quietPreview = useMemo(
-    () => quietAutomatedTurnPreview(turn, headerPrompt, state),
-    [turn, headerPrompt, state],
+    () => quietAutomatedTurnPreview(turn, headerPrompt, state, interrupted),
+    [turn, headerPrompt, state, interrupted],
   );
   const quietContainsFocused = useMemo(() => {
     if (!quietPreview || !focused || focused === `turn:${turn.turnId}`)

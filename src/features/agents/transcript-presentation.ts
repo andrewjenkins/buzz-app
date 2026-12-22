@@ -772,10 +772,11 @@ export function quietAutomatedTurnPreview(
   turn: TranscriptTurn,
   headerPrompt: Extract<TranscriptItem, { type: "prompt" }> | undefined,
   state: "working" | "unknown" | "ended",
+  interrupted = false,
 ): string | undefined {
   if (
     !headerPrompt ||
-    turnStatus(turn, state).status !== "completed" ||
+    turnStatus(turn, state, interrupted).status !== "completed" ||
     turn.stopReason === "stopped"
   ) {
     return undefined;
