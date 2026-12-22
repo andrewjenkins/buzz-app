@@ -1,3 +1,6 @@
+import { BrowserLinkPreference } from "../../features/browser/BrowserLinkPreference";
+import { LinkIcon } from "../../shared/design-system/icons";
+import { SettingsGroup } from "../../shared/design-system/ui/SettingsGroup";
 import { isTauri } from "@tauri-apps/api/core";
 import type { PluginModule } from "../../plugins/api";
 import { LinkPreview } from "./LinkPreview";
@@ -9,6 +12,19 @@ export const apply: PluginModule["apply"] = (ctx) => {
   const loader = createLoader(ctx.host);
   ctx.effect(() => () => loader.stop());
   if (!isTauri() || !loader.available) return;
+  ctx.inject(["settingsCards"], (scope) => {
+    scope.settingsCards.register({
+      id: "links",
+      title: "Link previews",
+      group: "Plugins",
+      icon: LinkIcon,
+      component: ({ active }) => (
+        <SettingsGroup>
+          <BrowserLinkPreference active={active} />
+        </SettingsGroup>
+      ),
+    });
+  });
   ctx.conversation.registerLinkPreview({
     id: "web",
     title: "Web page preview",

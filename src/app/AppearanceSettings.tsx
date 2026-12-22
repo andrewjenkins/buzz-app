@@ -67,10 +67,7 @@ import { macWebKit } from "../features/messages/mac-webkit";
 import { smoothWheelPreference } from "../features/messages/smooth-wheel-preference";
 import { animateAvatarsPreference } from "../features/profiles/animate-avatars-preference";
 import { SwitchPreferenceRow } from "../shared/design-system/ui/SwitchPreferenceRow";
-import {
-  setOpenLinksInBrowser,
-  useOpenLinksInBrowser,
-} from "../features/browser/link-preference";
+import { BrowserLinkPreference } from "../features/browser/BrowserLinkPreference";
 import {
   setClockPreference,
   useClockPreference,
@@ -140,7 +137,6 @@ export function AppearanceSettings({
   const markdownAsTyped = useMarkdownAsTypedPreference();
   const emoticons = useEmoticonPreference();
   const unreadFirst = useUnreadFirstPreference();
-  const linksInBrowser = useOpenLinksInBrowser();
   const newChannelsPrivate = useNewChannelsPrivatePreference();
   const messageSort = useMessageSortPreference();
   const clock = useClockPreference();
@@ -611,12 +607,7 @@ export function AppearanceSettings({
                 />
               }
             />
-            <SwitchPreferenceRow
-              label="Open links in your browser"
-              description="Web links that would open in a Buzz panel, such as GitHub pages and apps, open in your default browser instead. Buzz message links still open here."
-              checked={linksInBrowser.enabled}
-              onCheckedChange={setOpenLinksInBrowser}
-            />
+            <BrowserLinkPreference active={() => active} />
             {autocorrectAvailable && (
               <SwitchPreferenceRow
                 label="Allow automatic spelling correction"
@@ -820,20 +811,6 @@ export function AppearanceSettings({
               onClick={() => setEmoticonPreference(emoticons.enabled)}
             >
               Retry saving emoticon preference
-            </Button>
-          </ToastNotice>
-        )}
-        {active && linksInBrowser.unsaved && (
-          <ToastNotice
-            title="Link preference wasn’t saved"
-            description="This choice is active, but could not be saved on this device. Try again."
-          >
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setOpenLinksInBrowser(linksInBrowser.enabled)}
-            >
-              Retry saving link preference
             </Button>
           </ToastNotice>
         )}
