@@ -277,12 +277,18 @@ if that desktop app is up and running.
   can be added in place the same way, but people can't. An agent you add sees
   the DM's full history. A DM adds no people, and neither does a Solo chat:
   someone outside it is named but not notified, and the composer says so.
+  To name someone without notifying them, type **@.** and pick them, as in
+  `@.Ada`. The message shows their name but doesn't notify them, unless you
+  also mention them normally. In a one-to-one DM, the other person gets every
+  message anyway, so the picker doesn't offer them.
   A dashed outline means the person won't be notified, in the draft and in
   the sent message.
   Mentioning a team mentions each member. Pasted `@handles` become mention chips
   when they exactly match one member's name or verified username. Unknown or
   ambiguous handles, code, links and quotes stay literal. Sending waits for pending
   handles; if one cannot be resolved, that send keeps the draft for you to check.
+  Pasted `@.handles` work the same way but name the person without notifying
+  them, and a copied name that wasn't notified pastes back as `@.Name`.
   Copies from other apps that contain handles inside code, quotes or links may
   keep all handles literal. Use Paste as plain text to keep all pasted handles literal.
 - **Pasted tables.** A table of up to 1,000 cells copied on its own from a web
@@ -317,8 +323,8 @@ if that desktop app is up and running.
 - **Minimize a message.** On your own top-level channel message, choose
   **… → Minimize** to show it as a thread title for everyone. Choose
   **… → Show in full** on the title to restore the message.
-- **Thread titles and agent relays.** In a channel or conversation **…**
-  menu, choose **Compact rows** (the default) or **Gutter marks** for
+- **Minimized messages.** In a channel or conversation **…**
+  menu, choose **Gutter marks** (the default) or **Compact rows** for
   title-only thread roots and verified agent relays (including first-level
   thread replies). This choice is local to your device and channel. In **Gutter
   marks**, adjacent titles and relays share one mark with a combined count.
@@ -337,11 +343,12 @@ if that desktop app is up and running.
   show its rows inline, or press Escape to dismiss it. Previews appear while
   Buzz is visible, even when another window has focus. Arrivals settle straight
   into their mark when you scroll up, hide the conversation, or load history.
-  Messages with screenshots or files can also be shown as compact rows; open
-  the thread to view the message and its attachments.
-  Ask an agent, in a request or a standing instruction, to post a message as
-  a compact row and it can send a one-line title this way, or make one of its
-  messages compact or full again. Agents don't do this on their own.
+  Thread titles, including those posted by agents or containing screenshots
+  or files, appear as gutter marks or compact rows according to your choice.
+  Open the thread to see the full message and its attachments.
+  You can ask an agent to post a one-line thread title or switch one of its
+  own messages between a title and a full message. Agents do this only if
+  you explicitly ask in a request or standing instruction.
 - **Message links** open the message in Channels by default. An enabled plugin
   can open a message it recognizes in its own page after Buzz checks access.
   A plugin that asks for them can also open a thread you open from a
@@ -377,6 +384,9 @@ if that desktop app is up and running.
   emoji when you press Space or Enter. ⌘Z brings back what you typed.
   Emoticons in code and links stay as typed. Turn this off in
   **Settings → Appearance → Convert emoticons to emoji**.
+  In a new message, ⌘A (Ctrl+A) leaves out the agents tagged at its start, so
+  you can clear the text without tagging them again. Backspace then removes
+  them one at a time.
   Clicking the empty space around the message box or its toolbar puts you back
   in it so you can keep typing; ⌘L (Ctrl+L) does the same from anywhere.
 - **Schedule send.** Where the community supports it, the clock button beside
@@ -414,8 +424,11 @@ if that desktop app is up and running.
   A message with several images has **Download all images** in its **More
   message actions (⋯)** menu, which saves each one to Downloads.
 - **Chats** are **Ongoing** or **Temporary**, which archive after a while
-  without messages. The model picker beside Send changes the model for that
-  chat. Sharing a chat with a channel shares its whole history.
+  without messages. A temporary chat's header always shows a clock after its
+  name; hover it to see the time left, rounded down to whole days, hours or
+  minutes. A clock also appears beside it in the sidebar when it's within
+  three days of archiving. The model picker beside Send changes the model for
+  that chat. Sharing a chat with a channel shares its whole history.
   If Buzz chooses an automatic title while you’re renaming the chat in the
   same session, you can still save the name you typed.
 - **Link a PR to a chat.** With the GitHub plugin on, open a PR message's
@@ -455,7 +468,8 @@ if that desktop app is up and running.
   Open **Chat settings and draft location** to read the full path.
 - **Activity** collects your mentions, DMs, chat replies and reactions.
   Each conversation shows its latest message and who sent its other unread
-  messages.
+  messages. Right-click one to mark it read or unread, or to follow or
+  unfollow its thread.
   **Mute** on a conversation silences everything but mentions.
 - **Message alerts.** Clicking a mention, DM, thread reply or Solo chat alert
   opens the message with the cursor in its composer, or in the thread's reply
@@ -556,6 +570,21 @@ if that desktop app is up and running.
   (switching back restores them).
   If settings change elsewhere while you’re reviewing a switch, choose
   **Reload settings**, then pick the harness again to review the updated preview.
+- **Animated picture**: a built-in animated avatar, or one you add: in an
+  agent's avatar picker choose **Upload image** and pick an animated GIF, WebP
+  or PNG. It plays once, for a few seconds, then fades back to its still: when
+  the agent's details page or Attention opens, when its profile preview opens
+  from a conversation, and in the picker's preview. After that, point at the
+  avatar in details, Attention or the profile preview to play it again. An
+  agent's card plays while you point at it or tab to it. Shared agents play the
+  same way. Avatars beside messages stay still. It keeps its transparent
+  background, and the still stays visible while an animation loads or if it
+  can't load. An uploaded animation can be up to 512 × 512 pixels, 3.5 MB and
+  64 frames at full size (smaller ones can have up to 300 frames); a larger
+  WebP or PNG, or a GIF up to 10 MB, can be used as a still picture. GIF and
+  WebP avatars saved earlier play too, without uploading them again. Turning
+  off **Settings → Appearance → Animate avatars** keeps every avatar still, and
+  so does Reduce motion.
 - **Settings → Agent details → Environment variables** sets variables one local
   Claude Code, Codex, Goose, Pi or approved external agent plugin starts with,
   such as API keys. They're kept in the OS credential store on this computer,
@@ -1118,6 +1147,9 @@ computer running Buzz, then select **Retry upload**.
   in a conversation that is still loading and on Messages with nothing
   selected, when those can't load. Buzz keeps retrying on its own, and saved
   conversations stay readable meanwhile.
+- **Hidden conversations could not be refreshed**: the community refused to
+  say which conversations you hid. The last list stays in use; choose
+  **Retry** in the line above the message box to ask again.
 - **Refused by a community**: the notice says what to do, such as sign in,
   switch accounts, or ask an admin for access.
 - **Asked to sign in again after a wake or a short outage**: if Buzz couldn't
