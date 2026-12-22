@@ -136,6 +136,15 @@ describe("step", () => {
       2 * T,
     );
     expect(news(step(second.watch, more, 3 * T).wake)).toMatch(/^CI finished/);
+    // Another wake in between leaves the end to tell.
+    const conflict = step(told, { ...early, merge: "DIRTY" }, 2 * T);
+    expect(news(conflict.wake)).toMatch(/^Merge conflicts/);
+    const end = { ...settled, merge: "DIRTY" };
+    expect(news(step(conflict.watch, end, 3 * T).wake)).toMatch(/^CI finished/);
+    // So does one of two failures passing when run again.
+    const one = step(second.watch, early, 3 * T);
+    expect(one.wake).toBeUndefined();
+    expect(news(step(one.watch, settled, 4 * T).wake)).toMatch(/^CI finished/);
     // A failure run again that passes is told as passed, once.
     const rerun = step(told, snap({ running: true }), 2 * T).watch;
     const green = step(rerun, snap({ settled: true }), 3 * T);
@@ -151,6 +160,8 @@ describe("step", () => {
     // An older build tells that and leaves what it does not know of behind.
     const older = { ...fresh.watch, unfinished: told.unfinished };
     expect(step(older, pushed, 3 * T).wake).toBeUndefined();
+    const passed = { ...green.watch, unfinished: told.unfinished };
+    expect(step(passed, snap({ settled: true }), 4 * T).wake).toBeUndefined();
   });
 
   it("takes CI as finished while only a person's check is pending, but not as ready to merge", () => {

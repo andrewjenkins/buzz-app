@@ -30,6 +30,9 @@ export type PullSnapshot = Readonly<{
   /** Whether every check on the head is done, and none is still expected,
    * but for those `waiting`. */
   settled: boolean;
+  /** Whether the failed checks are all that finished there, so the rest may
+   * be yet to start. */
+  alone?: boolean | undefined;
   /** Whether a check on the head is still running or expected, even after
    * another failed; not when only those `waiting` are. */
   running: boolean;
@@ -72,8 +75,8 @@ export type Watch = Readonly<{
   reported?: string | undefined;
   /** The checks it was told failed there. */
   failing?: readonly string[] | undefined;
-  /** The head it was told failed while other checks ran, until it is told CI
-   * finished there. */
+  /** The head it was told failed while other checks ran or were yet to
+   * start, until it is told CI finished there. */
   unfinished?: string | undefined;
   /** The head commit last read. */
   head?: string | undefined;
@@ -233,7 +236,10 @@ export function step(
   const result = `${snapshot.head}:${snapshot.failed.length ? "failed" : "passed"}`;
   // The failure it was told of early may be one that is meant to fail until
   // someone acts, so the rest finishing is what it can go on.
-  const finished = snapshot.settled && next.unfinished === snapshot.head;
+  // A pass is told by its result.
+  const ended = snapshot.settled && !snapshot.alone;
+  const finished =
+    ended && snapshot.failed.length > 0 && next.unfinished === snapshot.head;
   const news: News = {
     // A failure is told while other checks run, and once more when they have
     // finished.
@@ -241,7 +247,7 @@ export function step(
       failures.unheard ||
       finished ||
       (snapshot.settled && result !== next.reported),
-    onlyFinished: finished && !failures.unheard && result === next.reported,
+    onlyFinished: finished && !failures.unheard,
     stuck:
       !!pendingHead &&
       next.stuck !== pendingHead &&
@@ -274,7 +280,7 @@ export function step(
       failing: news.ci ? snapshot.failed : next.failing,
       unfinished: !news.ci
         ? next.unfinished
-        : snapshot.settled
+        : ended
           ? undefined
           : snapshot.head,
       stuck: news.stuck ? pendingHead : next.stuck,
@@ -556,6 +562,7 @@ function ciOf(
     waiting,
     pending: others,
     failed,
+    alone: failed.length > 0 && finished.length <= failed.length,
   };
 }
 
